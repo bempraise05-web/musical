@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solfa ⇄ Staff</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="gated">
+  <!-- Sign-in: shown until the person signs in -->
+  <div id="authGate" class="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle" data-view="signin">
+    <div class="gate-card">
+      <div class="gate-brand"><span class="clef" aria-hidden="true">𝄞</span><span>Solfa ⇄ Staff</span></div>
+      <h2 id="gateTitle">Welcome back</h2>
+      <p id="gateLede" class="gate-lede">Sign in to convert, play and save your music.</p>
+      <button type="button" id="googleBtn" class="btn-google" data-for="signin signup">Continue with Google</button>
+      <div class="gate-or" data-for="signin signup"><span>or with email</span></div>
+      <form id="authForm" novalidate data-for="signin signup forgot reset">
+        <label data-for="signup">Your name
+          <input id="authName" autocomplete="name">
+        </label>
+        <label data-for="signin signup forgot">Email
+          <input id="authEmail" type="email" autocomplete="email" inputmode="email">
+        </label>
+        <label data-for="signin signup reset">Password
+          <input id="authPassword" type="password" autocomplete="current-password">
+        </label>
+        <button type="submit" id="authSubmit" class="btn-main">Sign in</button>
+      </form>
+      <p id="authMsg" class="auth-msg" role="status"></p>
+      <div class="gate-links">
+        <button type="button" class="link" data-go="forgot" data-for="signin">Forgot password?</button>
+        <button type="button" class="link" data-go="signup" data-for="signin">New here? Create an account</button>
+        <button type="button" class="link" data-go="signin" data-for="signup forgot check">Back to sign in</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="devBanner" class="dev-banner" hidden>Test mode: sign-in is off until Supabase is connected (see SETUP-ACCOUNTS.md).</div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="account">
+        <button id="tourBtn" class="tour-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Show me around"><span class="tb-q" aria-hidden="true">?</span><span class="tb-t">Show me around</span></button>
+        <div id="tourMenu" class="account-menu tour-menu" role="menu" hidden></div>
+        <button id="accountBtn" class="avatar" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-label="Your account"></button>
+        <div id="accountMenu" class="account-menu" role="menu" hidden>
+          <div class="am-who"><b id="amName"></b><span id="amEmail"></span></div>
+          <button type="button" role="menuitem" data-panel="songs">My songs</button>
+          <button type="button" role="menuitem" data-panel="profile">Profile and history</button>
+          <button type="button" role="menuitem" data-panel="credits">Credits</button>
+          <button type="button" role="menuitem" id="signOutBtn">Sign out</button>
+        </div>
+      </div>
+      <div class="title-staff">
+        <span class="clef" aria-hidden="true">𝄞</span>
+        <h1>Solfa ⇄ Staff</h1>
+      </div>
+      <p class="lede">Convert music between tonic solfa, staff notation, letter names, numbered notation and ABC, then hear it played or sung.</p>
+      <nav class="tabs" role="tablist" aria-label="Conversion direction">
+        <button class="tab active" role="tab" data-tab="solfa">Convert</button>
+        <button class="tab" role="tab" data-tab="staff">Draw &amp; play</button>
+        <button class="tab" role="tab" data-tab="songs">My songs</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Settings shared by both tabs -->
+  <div class="settings" id="settings">
+    <button id="settingsToggle" class="settings-toggle" type="button" aria-expanded="false" aria-controls="settingsInner">
+      <span class="st-label">Settings</span>
+      <span id="settingsSummary" class="summary"></span>
+    </button>
+    <div class="settings-inner" id="settingsInner">
+      <div class="group" aria-label="Music settings">
+        <label>Key (doh is)
+          <select id="keySelect">
+            <option>C</option><option>G</option><option>D</option><option>A</option>
+            <option>E</option><option>B</option><option>F#</option><option>F</option>
+            <option>Bb</option><option>Eb</option><option>Ab</option><option>Db</option><option>Gb</option>
+          </select>
+        </label>
+        <label>Mode
+          <select id="modeSelect">
+            <option value="major">Major (doh)</option>
+            <option value="minor">Minor (lah)</option>
+          </select>
+        </label>
+        <label>Doh octave
+          <select id="dohOctave">
+            <option value="3">Low</option>
+            <option value="4" selected>Middle</option>
+            <option value="5">High</option>
+          </select>
+        </label>
+        <label>Time
+          <select id="timeSig">
+            <option>2/4</option>
+            <option>3/4</option>
+            <option selected>4/4</option>
+            <option>2/2</option>
+            <option>3/2</option>
+            <option>3/8</option>
+            <option>6/8</option>
+            <option>9/8</option>
+            <option>12/8</option>
+          </select>
+        </label>
+      </div>
+      <div class="group" aria-label="Playback settings">
+        <label>Tempo
+          <input id="bpm" type="number" min="30" max="240" value="90">
+        </label>
+        <label class="inst-label">Instrument
+          <select id="instrumentSelect"></select>
+          <span id="soundStatus" class="status" role="status"></span>
+        </label>
+        <label>Sound
+          <select id="soundMode">
+            <option value="instrument">Instrument</option>
+            <option value="voice">Singing voice</option>
+            <option value="both">Instrument and voice</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <!-- Tab 1: convert between notations -->
+    <section class="panel active" id="panel-solfa" role="tabpanel">
+      <div class="hub-bar">
+        <label>From
+          <select id="fromFmt"></select>
+        </label>
+        <button id="swapBtn" class="swap" type="button" aria-label="Swap from and to" title="Swap from and to">⇄</button>
+        <label>To
+          <select id="toFmt"></select>
+        </label>
+      </div>
+
+      <div class="workbench">
+        <div class="work">
+          <div class="title-row"><h2 id="inTitle">Your tonic solfa</h2><button type="button" class="help-btn" data-help="panel-solfa" hidden aria-label="Show the typing guide" title="Show the typing guide">?</button></div>
+          <textarea id="solfaInput" spellcheck="false" aria-label="Music to convert"></textarea>
+          <div class="buttons">
+            <button id="playBtn" class="btn-play">▶ Play</button>
+            <button id="stopBtn" class="btn-quiet">■ Stop</button>
+            <button id="saveBtn" class="btn-quiet">Save</button>
+            <button id="convertBtn" class="btn-main">Convert</button>
+            <button id="exampleBtn" class="btn-quiet">Load example</button>
+            <button id="openFileBtn" class="btn-quiet" type="button">Open file</button>
+            <input id="openFileInput" type="file" accept=".musicxml,.xml,.mid,.midi,.kar,.abc,.txt,application/vnd.recordare.musicxml+xml,audio/midi" hidden>
+          </div>
+        </div>
+        <div class="work out" id="outSheet">
+          <h2 id="outTitle">Letter names</h2>
+          <textarea id="convOutput" readonly spellcheck="false" aria-label="Converted music"></textarea>
+          <div class="buttons">
+            <button id="copyOutBtn" class="btn-main">Copy</button>
+            <button id="downloadOutBtn" class="btn-quiet">Download</button>
+            <button id="useOutBtn" class="btn-quiet">Use as input</button>
+          </div>
+        </div>
+      </div>
+
+      <details class="guide guide-wide" open>
+          <summary>Typing guide</summary>
+          <div class="guide-cols">
+          <div class="guide-col" data-guide="solfa">
+            <dl>
+              <dt><code>d r m f s l t</code></dt><dd>Notes doh to te</dd>
+              <dt><code>de fe se</code></dt><dd>Sharpened notes</dd>
+              <dt><code>ta la ma</code></dt><dd>Flattened notes</dd>
+              <dt><code>d'</code> <code>d_</code></dt><dd>Octave up, octave down</dd>
+            </dl>
+          </div>
+          <div class="guide-col" data-guide="letters" hidden>
+            <dl>
+              <dt><code>C4</code></dt><dd>Middle C. The number is the octave</dd>
+              <dt><code>F#4</code> <code>Bb3</code></dt><dd>Sharp and flat</dd>
+              <dt><code>D E</code></dt><dd>No number keeps the last octave</dd>
+            </dl>
+          </div>
+          <div class="guide-col" data-guide="numbers" hidden>
+            <dl>
+              <dt><code>1 2 3 4 5 6 7</code></dt><dd>Doh ray me fah soh lah te</dd>
+              <dt><code>#4</code> <code>b7</code></dt><dd>Sharp and flat</dd>
+              <dt><code>1'</code> <code>5_</code></dt><dd>Octave up, octave down</dd>
+            </dl>
+          </div>
+          <div class="guide-col" data-guide="solfa letters numbers">
+            <h4 class="first">Rhythm</h4>
+            <dl>
+              <dt><code>|</code></dt><dd>Bar line</dd>
+              <dt><code>:</code></dt><dd>Next beat</dd>
+              <dt><code>.</code> <code>,</code></dt><dd>Half beat, quarter beat</dd>
+              <dt><code>-</code></dt><dd>Hold the note</dd>
+              <dt><code>&nbsp;&nbsp;</code></dt><dd>Empty beat is a rest</dd>
+            </dl>
+            <h4>Headings and parts</h4>
+            <dl>
+              <dt><code>Key: G</code></dt><dd>Doh is G. Also <code>Key: E minor</code></dd>
+              <dt><code>Time: 6/8</code></dt><dd>Time signature</dd>
+              <dt><code>S: | ... |</code></dt><dd>A voice part. Use S, A, T, B or any name</dd>
+              <dt><code>w: Glo-ry to God</code></dt><dd>Words for the line above</dd>
+            </dl>
+            <p class="guide-note">Put <code>Key:</code> or <code>Time:</code> on its own line mid-song to change key or time from there.</p>
+          </div>
+          <div class="guide-col" data-guide="abc" hidden>
+            <dl>
+              <dt><code>K:G</code> <code>M:6/8</code></dt><dd>Key and time. <code>K:Em</code> for minor</dd>
+              <dt><code>L:1/8</code></dt><dd>Length of a plain note</dd>
+              <dt><code>C D E</code></dt><dd>Notes from middle C</dd>
+              <dt><code>c</code> <code>c'</code> <code>C,</code></dt><dd>Higher, higher still, lower</dd>
+              <dt><code>^F</code> <code>_B</code> <code>=F</code></dt><dd>Sharp, flat, natural</dd>
+              <dt><code>C2</code> <code>C/2</code> <code>C3/2</code></dt><dd>Double, half, one and a half</dd>
+              <dt><code>z</code> <code>|</code> <code>-</code></dt><dd>Rest, bar line, tie</dd>
+              <dt><code>V:S</code></dt><dd>Start a voice part</dd>
+              <dt><code>w:</code></dt><dd>Words for the line above</dd>
+            </dl>
+          </div>
+          </div>
+        <button type="button" class="guide-dismiss">Got it, hide this</button>
+      </details>
+
+      <div class="sheet score">
+        <div class="sheet-head">
+          <h2>Staff notation</h2>
+          <span id="scoreInfo" class="score-info"></span>
+          <div class="export-row" role="group" aria-label="Save the music as a file">
+            <span>Save as</span>
+            <button type="button" class="chip" data-export="musicxml" title="For MuseScore, Sibelius, Finale, Dorico">MusicXML</button>
+            <button type="button" class="chip" data-export="midi" title="For music software and keyboards">MIDI</button>
+            <button type="button" class="chip" data-export="png" title="A picture of the staff">Picture</button>
+            <button type="button" class="chip" data-export="pdf" title="A printable page">PDF</button>
+          </div>
+        </div>
+        <div id="staff"></div>
+      </div>
+
+      <div class="sheet">
+        <h2>Messages</h2>
+        <ul id="errors"></ul>
+      </div>
+    </section>
+
+    <!-- Tab 2: staff / piano to solfa -->
+    <section class="panel" id="panel-staff" role="tabpanel">
+      <div class="workbench">
+        <div class="work">
+          <div class="title-row"><h2>Add notes</h2><button type="button" class="help-btn" data-help="panel-staff" hidden aria-label="Show how it works" title="Show how it works">?</button></div>
+          <div class="controls">
+            <label>Note length
+              <select id="durSelect">
+                <option value="4">Whole (4 beats)</option>
+                <option value="3">Dotted half (3)</option>
+                <option value="2">Half (2)</option>
+                <option value="1.5">Dotted quarter (1½)</option>
+                <option value="1" selected>Quarter (1)</option>
+                <option value="0.75">Dotted eighth (¾)</option>
+                <option value="0.5">Eighth (½)</option>
+                <option value="0.25">Sixteenth (¼)</option>
+              </select>
+            </label>
+            <label>Accidental
+              <select id="accMode">
+                <option value="key" selected>As key signature</option>
+                <option value="1">♯ Sharp</option>
+                <option value="-1">♭ Flat</option>
+                <option value="0">♮ Natural</option>
+              </select>
+            </label>
+          </div>
+          <div class="buttons">
+            <button id="editorPlayBtn" class="btn-play">▶ Play</button>
+            <button id="editorStopBtn" class="btn-quiet">■ Stop</button>
+            <button id="restBtn" class="btn-quiet">Add rest</button>
+            <button id="undoBtn" class="btn-quiet">Undo</button>
+            <button id="clearBtn" class="btn-quiet">Clear</button>
+          </div>
+        </div>
+        <details class="guide" open>
+          <summary>How it works</summary>
+          <ol>
+            <li>Pick a note length.</li>
+            <li>Click a line or space on the staff, or press a piano key.</li>
+            <li>Each note is added after the last one.</li>
+            <li>The solfa is written for you below.</li>
+          </ol>
+          <button type="button" class="guide-dismiss">Got it, hide this</button>
+        </details>
+      </div>
+
+      <div class="sheet score">
+        <div id="editorHint" class="hint">Point at the staff to add a note</div>
+        <div id="editorStaffBox" class="staff-box"><div id="editorStaff"></div></div>
+        <div id="editorMsg" class="msg"></div>
+      </div>
+      <!-- Piano stays fixed at the bottom of the window -->
+      <div class="piano-dock">
+        <div class="piano-wrap"><div id="piano"></div></div>
+      </div>
+
+      <div class="sheet">
+        <h2>Your solfa</h2>
+        <textarea id="solfaOutput" readonly spellcheck="false" aria-label="Tonic solfa result"></textarea>
+        <div class="buttons">
+          <button id="useSolfaBtn" class="btn-main">Open in Convert</button>
+          <button id="copySolfaBtn" class="btn-quiet">Copy</button>
+        </div>
+      </div>
+
+    </section>
+    <!-- Tab 3: my songs -->
+    <section class="panel" id="panel-songs" role="tabpanel">
+      <div class="sheet">
+        <div class="sheet-head">
+          <h2>My songs</h2>
+          <span id="songsCount" class="score-info"></span>
+        </div>
+        <input id="songSearch" class="search" type="search" placeholder="Search your songs" aria-label="Search your songs">
+        <ul id="songList" class="song-list"></ul>
+        <p id="songsEmpty" class="empty" hidden>No saved songs yet. Convert something, then press Save.</p>
+      </div>
+    </section>
+
+    <!-- Profile and history (from the account menu) -->
+    <section class="panel" id="panel-profile" role="region" aria-label="Profile and history">
+      <div class="pair">
+        <div class="sheet">
+          <h2>Profile</h2>
+          <form id="profileForm" class="profile-form">
+            <label>Name
+              <input id="profName" autocomplete="name">
+            </label>
+            <label>Email
+              <input id="profEmail" disabled>
+            </label>
+            <div class="buttons">
+              <button type="submit" class="btn-main">Save name</button>
+              <span id="profMsg" class="form-msg" role="status"></span>
+            </div>
+          </form>
+          <dl class="stats">
+            <div><dt>Member since</dt><dd id="profSince">–</dd></div>
+            <div><dt>Songs saved</dt><dd id="profSongs">–</dd></div>
+          </dl>
+        </div>
+        <div class="sheet">
+          <h2>History</h2>
+          <ul id="historyList" class="history"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Credits for the sounds and tools the site uses -->
+    <section class="panel" id="panel-credits" role="region" aria-label="Credits">
+      <div class="sheet credits">
+        <h2>Credits</h2>
+        <p>Solfa ⇄ Staff is built on work that its makers share freely. Thank you to them.</p>
+        <h3>Sounds</h3>
+        <ul>
+          <li><b>Grand Piano</b>: Salamander Grand Piano by Alexander Holm, licensed <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</li>
+          <li><b>The other 128 instruments</b>: FluidR3 GM sound font by Frank Wen, prepared as <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">MIDI.js Soundfonts</a> by Benjamin Gleitzman, MIT licence.</li>
+          <li><b>Sound library and hand percussion kit in Bem's Studio</b>: the <a href="https://wiki.laptop.org/go/Sound_samples" target="_blank" rel="noopener">OLPC Sound Library</a> recorded by the Berklee College of Music for One Laptop per Child, licensed <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. File names were turned into readable titles; the recordings are not changed.</li>
+          <li><b>Synth drum kits and the singing voice</b>: made in your browser by this site.</li>
+        </ul>
+        <h3>Software</h3>
+        <ul>
+          <li><a href="https://tonejs.github.io/" target="_blank" rel="noopener">Tone.js</a> (MIT) plays every sound; the piano, instrument and library files are served from its audio collection.</li>
+          <li><a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a> (MIT) draws the staff notation.</li>
+          <li><a href="https://supabase.com/" target="_blank" rel="noopener">Supabase</a> (supabase-js, MIT) keeps accounts, songs and studio projects.</li>
+          <li><a href="https://github.com/parallax/jsPDF" target="_blank" rel="noopener">jsPDF</a> (MIT) makes the PDF pages.</li>
+          <li>Fonts: Bricolage Grotesque and Spline Sans Mono, SIL Open Font License, from Google Fonts.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <button type="button" class="link-btn" data-panel="credits">Credits</button>
+  </footer>
+
+  <dialog id="saveDialog" class="save-dialog" aria-labelledby="saveHead">
+    <form id="saveForm">
+      <h3 id="saveHead">Save to My songs</h3>
+      <label>Title
+        <input id="saveTitle" maxlength="200" placeholder="e.g. Abide with me">
+      </label>
+      <p id="saveMsg" class="form-msg" role="status"></p>
+      <div class="buttons">
+        <button type="button" id="saveCancel" class="btn-quiet">Cancel</button>
+        <button type="submit" id="saveNewBtn" value="new" class="btn-quiet" hidden>Save as new</button>
+        <button type="submit" id="saveConfirm" value="save" class="btn-main">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+  <script src="js/solfa.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/abc.js"></script>
+  <script src="js/formats.js"></script>
+  <script src="js/fileio.js"></script>
+  <script src="js/solfaview.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/reverse.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/daw.js"></script>
+  <script src="js/studio.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/tour.js"></script>
+</body>
+</html>
